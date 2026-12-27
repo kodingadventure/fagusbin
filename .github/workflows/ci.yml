@@ -1,0 +1,92 @@
+name: ci
+
+# Not on push to main: macOS minutes are expensive in a private repository.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: test (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows/amd64
+          - os: macos-latest
+            platform: darwin/arm64
+          - os: macos-15-intel
+            platform: darwin/amd64
+          - os: ubuntu-latest
+            platform: linux/amd64
+          - os: ubuntu-24.04-arm
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false # there is no go.sum to key it on
+      - run: go vet ./...
+      - name: Test
+        run: |
+          go test -race -v ./... 2>&1 | tee test.log
+          # A skipped test must not hide a platform without a program.
+          if grep -q 'no program is bundled' test.log; then
+            echo "::error::no program is bundled for ${{ matrix.platform }}"
+            exit 1
+          fi
+      - name: Run the program in containers
+        if: runner.os == 'Linux'
+        run: |
+          CGO_ENABLED=0 go test -c -o fagusbin.test .
+          for image in alpine:3 debian:stable-slim gcr.io/distroless/static-debian12; do
+            echo "== $image"
+            docker run --rm --read-only --tmpfs /tmp:exec \
+              -v "$PWD/fagusbin.test:/fagusbin.test:ro" \
+              --entrypoint /fagusbin.test \
+              "$image" -test.v -test.run '^TestProgramRuns$' | tee container.log
+            grep -q '^--- PASS: TestProgramRuns ' container.log
+          done
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: bash scripts/update.sh --check
+      # Platforms without a program must still build.
+      - run: GOOS=freebsd GOARCH=amd64 go vet ./...
+      - run: GOOS=windows GOARCH=arm64 go vet ./...
+
+  # The one check to look at.
+  ci:
+    needs: [test, lint]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TEST: ${{ needs.test.result }}
+          LINT: ${{ needs.lint.result }}
+        run: |
+          echo "test: $TEST, lint: $LINT"
+          test "$TEST" = success && test "$LINT" = success
