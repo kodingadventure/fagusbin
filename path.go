@@ -17,6 +17,10 @@ import (
 // Path returns the path of the bundled Fagus program, unpacked below
 // os.UserCacheDir(). It checks the SHA-256 of the program on every call,
 // so call it once, when the application starts.
+//
+// The cache folder can be cleared while the application runs; the path is then
+// invalid until the next call. A long-running process should use PathIn with a
+// data folder of its own.
 func Path() (string, error) {
 	cache, err := os.UserCacheDir()
 	if err != nil {

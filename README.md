@@ -75,6 +75,14 @@ func main() {
 
 `PathIn(dir)` does the same below a folder of your choice. Only the user that runs your application should be able to write to it.
 
+### Long-running processes
+
+A cache folder can be cleared while your application runs, by a cleaning tool or by the user. The path you hold then points to nothing, and starting the program fails until you call `Path` again. For a server or another process that runs for a long time, use `PathIn` with a data folder of your application:
+
+```go
+path, err := fagusbin.PathIn("/var/lib/myapp/fagusbin")
+```
+
 ## Platforms and size
 
 | OS | Architecture |
@@ -86,6 +94,8 @@ func main() {
 | Windows | amd64 |
 
 On any other platform your application still builds, and `Path` and `PathIn` return an error.
+
+The Linux programs are the musl builds of Fagus. They are linked statically, so they also run on glibc systems such as Debian and Ubuntu.
 
 - Your application grows by about 13 MB, because it holds the program of its own platform only, compressed.
 - The unpacked program takes 26 to 33 MB on disk.
@@ -114,7 +124,7 @@ Docker mounts a `--tmpfs` folder with `noexec` unless you add `exec`. On a `noex
 
 The code of this module is [MIT](LICENSE). Fagus is licensed under MIT or Apache-2.0.
 
-An application that carries the program must include these three files with it:
+The simplest way to comply is to include these three files with an application that carries the program:
 
 - [`third_party/fagus/LICENSE-MIT`](third_party/fagus/LICENSE-MIT)
 - [`third_party/fagus/LICENSE-APACHE`](third_party/fagus/LICENSE-APACHE)
