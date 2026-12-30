@@ -1,6 +1,5 @@
 name: ci
 
-# Not on push to main: macOS minutes are expensive in a private repository.
 on:
   pull_request:
     branches: [main]
